@@ -1,4 +1,5 @@
 from cliente import *
+<<<<<<< HEAD
 
 SERVIDOR_NOMEACAO_IP = "127.0.0.1"
 SERVIDOR_NOMEACAO_PORTA = 5000
@@ -47,6 +48,18 @@ def main():
     '''
     calcula.redimencionar_imagem("imagem.jpg", "nova_imagem.jpg", x, y)
     '''
+=======
+import config
+
+HOST = config.IP_SERVIDOR
+PORTA = config.PORTA
+
+def main():
+    calcula = CalculadoraRPC(HOST)
+    print(calcula.produto(13, 3))
+
+    calcula.Desligar()
+>>>>>>> 6080645dcc1cbd6454de762eae198a91e12f756b
 
 if __name__ == "__main__":
     main()
