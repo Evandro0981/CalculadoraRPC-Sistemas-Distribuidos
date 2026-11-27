@@ -8,6 +8,13 @@ from PIL import Image
 RECEPITOR = "127.0.0.1"
 PORTA = 5100
 
+servidor = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+servidor.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+servidor.bind((RECEPITOR, PORTA))
+servidor.listen(1)
+
+print("\nRodando o servidor 1\n")
+
 NOME_ARQUIVO = "cache_em_disco_servidor.txt"
 
 def verificaArquivo(operacao):
@@ -72,13 +79,6 @@ def obterDados():
             break
         dados_recebidos += bloco
     return dados_recebidos
-
-servidor = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-servidor.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-servidor.bind((RECEPITOR, PORTA))
-servidor.listen(1)
-
-print("\nRodando o servidor 1\n")
 
 while True:
     try:

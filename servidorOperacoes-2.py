@@ -8,7 +8,69 @@ from PIL import Image
 RECEPITOR = "127.0.0.1"
 PORTA = 5200
 
-#Obtem os dados do dicionario.
+servidor = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+servidor.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+servidor.bind((RECEPITOR, PORTA))
+servidor.listen(1)
+
+print("\nRodando o servidor 2\n")
+
+NOME_ARQUIVO = "cache_em_disco_servidor.txt"
+
+def verificaArquivo(operacao):
+    with open(NOME_ARQUIVO, "r") as arquivo:
+        for linha in arquivo:
+            if operacao in linha.strip():
+                operadores, resultado = linha.strip().split(":")
+                return resultado
+            
+    return False
+
+def insereOperacaoCacheServidor(operacao):
+    with open(NOME_ARQUIVO, "a") as arquivo:
+        arquivo.write(operacao+"\n")     
+
+def padronizaOperacao(var1:str, operador:str, var2:str, resultado:str):
+    return str(var1) + str(operador) + str(var2) + ":" + str(resultado)
+
+def cache_servidor_max_size(operacaoDesejada):
+    def verificaCache(var1, operador, var2):
+        #Verifica se a operacao ja foi realizada no arquivo. Retorna o resultado se encontrar ou False caso nao encontre.
+        resultado = verificaArquivo(str(var1) + operador + str(var2))
+
+        #Se nao houver a operacao no arquivo, insere ela ao final.
+        if resultado == False:
+            resultado = operacaoDesejada(var1, operador, var2)
+            print(f"\nInserido no cache do servidor: {resultado}\n")
+            insereOperacaoCacheServidor(padronizaOperacao(var1, operador, var2, resultado))
+            return resultado
+        else:
+            print(f"\nCache do servidor usado para a expressao: {resultado}\n")
+            return resultado
+    
+    return verificaCache
+
+@cache_servidor_max_size
+def soma(a:float, operador:str, b:float):
+    return a+b
+
+@cache_servidor_max_size
+def subtracao(a:float, operador:str, b:float):
+    return a-b
+
+@cache_servidor_max_size
+def multiplicacao(a:float, operador:str, b:float):
+    return a*b
+
+@cache_servidor_max_size
+def divisaoResto(a:float, operador:str, b:float):
+    return a/b
+
+@cache_servidor_max_size
+def divisaoProduto(a:float, operador:str, b:float):
+    return a%b
+
+#Obtem os dados do dicionario enviados pelo cliente.
 def obterDados():
     dados_recebidos = b""
     while not dados_recebidos.endswith(b"\n"):
@@ -17,13 +79,6 @@ def obterDados():
             break
         dados_recebidos += bloco
     return dados_recebidos
-
-servidor = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-servidor.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-servidor.bind((RECEPITOR, PORTA))
-servidor.listen(1)
-
-print("\nRodando o servidor 2\n")
 
 while True:
     try:
@@ -41,21 +96,21 @@ while True:
         resultado=0
 
         match valores:
-            case "soma":
+            case "+":
                 print("\nRodou soma\n")
-                resultado = var1 + var2
-            case "subtracao":
-                print("\nRodou sutracao\n")
-                resultado = var1 - var2
-            case "resto":
+                resultado = soma(var1, "+", var2)
+            case "-":
+                print("\nRodou subtracao\n")
+                resultado = subtracao(var1, "-", var2)
+            case "%":
                 print("\nRodou divisao por resto\n")
-                resultado = var1 % var2
-            case "produto":
+                resultado = divisaoResto(var1, "%", var2)
+            case "/":
                 print("\nRodou divisao por produto\n")
-                resultado = var1 / var2
-            case "multiplicacao":
+                resultado = divisaoProduto(var1, "/", var2)
+            case "*":
                 print("\nRodou multiplicacao \n")
-                resultado = var1 * var2
+                resultado = multiplicacao(var1, "*", var2)
             case "redimensionar":
                 print("\nImagem redimensionada\n")
                 
@@ -75,6 +130,11 @@ while True:
                 
             case _:
                 resultado = "Invalido"
+
+
+        with open("cache_em_disco_operacoes.txt", "a", encoding="utf-8") as f:
+            expressao_final = f"{var1}{valores}{var2}:{resultado}\n"
+            f.write(expressao_final)
 
         resultado_bytes = str(resultado).encode("utf-8")
         conexao.sendall(resultado_bytes)
