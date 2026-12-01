@@ -17,10 +17,6 @@ def main():
         else:
             print("Operação invalida!\n")
 
-    #Limpa o arquivo quando o programa finaliza
-    with open("cache_em_disco_operacoes.txt", "w") as limpar:
-        pass
-
     '''
     calcula.redimencionar_imagem("imagem.jpg", "nova_imagem.jpg", x, y)
     '''

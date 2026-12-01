@@ -1,9 +1,13 @@
 import socket
 import json
 import base64
+import os
 from datetime import datetime
 
 from PIL import Image
+
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PASTA_IMAGENS = os.path.join(BASE_DIR, "imagens")
 
 class CalculadoraRPC:
     def __init__(self, ip_servidor_nomeacao, porta_servidor_nomeacao):
@@ -19,14 +23,34 @@ class CalculadoraRPC:
         self.LIMITE_CACHE=10
 
     def realizar_operacao(self, expressao):
-        separadores = {"*", "/", "%", "+", "-", "redimensionar"}
-        operador_encontrado = None
-        for sep in separadores:
-            if sep in expressao:
-                operador_encontrado = sep
-                break
-            
-        self.a, self.b = expressao.split(operador_encontrado)
+        expressao = expressao.strip()
+        if "redimensionar" in expressao:
+            operador_encontrado = "redimensionar"
+            partes = expressao.split("redimensionar", 1)
+            self.a = partes[0].strip()
+            self.b = partes[1].strip()
+        else:
+            separadores = ("*", "/", "%", "+", "-")
+            operador_encontrado = None
+            posicao_operador = -1
+            for sep in separadores:
+                idx = expressao.find(sep, 1)
+                if idx != -1:
+                    operador_encontrado = sep
+                    posicao_operador = idx
+                    break
+
+            if operador_encontrado is None:
+                return -1
+
+            self.a = expressao[:posicao_operador].strip()
+            self.b = expressao[posicao_operador + 1:].strip()
+            try:
+                int(self.a)
+                int(self.b)
+            except ValueError:
+                return -1
+
         self.operador_atual = operador_encontrado
         resultado = 0
         match operador_encontrado:
@@ -41,7 +65,11 @@ class CalculadoraRPC:
             case "%":
                 resultado = self.divisaoResto()
             case "redimensionar":
-                resultado = self.redimencionar_imagem("imagem.jpg", "imagemRedimencionada.jpg", 100,100)
+                largura = int(self.a) if self.a.isdigit() else 100
+                altura = int(self.b) if self.b.isdigit() else 100
+                caminho_origem = os.path.join(PASTA_IMAGENS, "imagem.jpg")
+                caminho_destino = os.path.join(PASTA_IMAGENS, "imagemRedimencionada.jpg")
+                resultado = self.redimencionar_imagem(caminho_origem, caminho_destino, largura, altura)
             
         return resultado
 
@@ -172,9 +200,17 @@ class CalculadoraRPC:
     ''' Operações para mexer com a imagem '''
     
     def redimencionar_imagem(self, path_img_origin:str, path_img_dest, width:int, height:int):
+        largura = int(width)
+        altura = int(height)
+        if largura <= 0 or altura <= 0:
+            return "Dimensões inválidas! Largura e altura devem ser maiores que 0."
+        if not os.path.isabs(path_img_origin) and not os.path.exists(path_img_origin):
+            path_img_origin = os.path.join(PASTA_IMAGENS, os.path.basename(path_img_origin))
+        if not os.path.isabs(path_img_dest) and not os.path.dirname(path_img_dest):
+            path_img_dest = os.path.join(PASTA_IMAGENS, path_img_dest)
         ip_porta = self.contatoComServidorNomeacao("redimensionar")
-        self.x = width
-        self.y = height
+        self.x = largura
+        self.y = altura
         self.enviarOperacaoImagem(ip_porta[0], ip_porta[1], path_img_origin, path_img_dest)
         return self.resultadoOperacaoImagem()
 

@@ -2,6 +2,7 @@ import socket
 import json
 import base64
 import io
+import os
 
 from PIL import Image
 
@@ -15,20 +16,57 @@ servidor.listen(1)
 
 print("\nRodando o servidor 1\n")
 
-NOME_ARQUIVO = "cache_em_disco_servidor.txt"
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+NOME_ARQUIVO = os.path.join(BASE_DIR, "Cliente e historico", "cache_em_disco.txt")
+PASTA_IMAGENS = os.path.join(BASE_DIR, "imagens")
+TAMANHO_MAXIMO_CACHE = 125
+index_cache = 0
 
 def verificaArquivo(operacao):
-    with open(NOME_ARQUIVO, "r") as arquivo:
+    if not os.path.exists(NOME_ARQUIVO):
+        return False
+    with open(NOME_ARQUIVO, "r", encoding="utf-8") as arquivo:
         for linha in arquivo:
-            if operacao in linha.strip():
-                operadores, resultado = linha.strip().split(":")
-                return resultado
+            linha_limpa = linha.strip()
+            if ":" in linha_limpa:
+                operadores, resultado = linha_limpa.split(":", 1)
+                if operadores == operacao:
+                    return resultado
             
     return False
 
 def insereOperacaoCacheServidor(operacao):
-    with open(NOME_ARQUIVO, "a") as arquivo:
-        arquivo.write(operacao+"\n")     
+    global index_cache
+    nova_linha = operacao + "\n"
+
+    # Cria o arquivo caso ainda nao exista
+    if not os.path.exists(NOME_ARQUIVO):
+        os.makedirs(os.path.dirname(NOME_ARQUIVO), exist_ok=True)
+        with open(NOME_ARQUIVO, "w", encoding="utf-8") as arquivo:
+            arquivo.write(nova_linha)
+        index_cache = 1
+        return
+
+    with open(NOME_ARQUIVO, "r+", encoding="utf-8") as arquivo:
+        linhas = [linha for linha in arquivo.readlines() if linha.strip()]
+        tamanho_arquivo = os.path.getsize(NOME_ARQUIVO)
+
+        # Enquanto nao atingir 125 bytes, adiciona a nova operacao ao final
+        if tamanho_arquivo < TAMANHO_MAXIMO_CACHE or not linhas:
+            linhas.append(nova_linha)
+            index_cache = len(linhas)
+        else:
+            # Quando atingir 125 bytes e chegar ao fim, o index volta para a linha 0
+            if index_cache >= len(linhas):
+                index_cache = 0
+
+            # Sobrescreve a operacao no index atual e incrementa para a proxima
+            linhas[index_cache] = nova_linha
+            index_cache += 1
+
+        arquivo.seek(0)
+        arquivo.writelines(linhas)
+        arquivo.truncate()
 
 def padronizaOperacao(var1:str, operador:str, var2:str, resultado:str):
     return str(var1) + str(operador) + str(var2) + ":" + str(resultado)
@@ -113,28 +151,30 @@ while True:
                 resultado = multiplicacao(var1, "*", var2)
             case "redimensionar":
                 print("\nImagem redimensionada\n")
-                
-                # Converte a string para bytes
-                imagem_bytes = base64.b64decode(imagem_cod64)
+                if var1 <= 0 or var2 <= 0:
+                    resultado = "Dimensões inválidas"
+                else:
+                    # Converte a string para bytes
+                    imagem_bytes = base64.b64decode(imagem_cod64)
 
-                # Converte os bytes recebidos em uma imagem abrindo-os com o Pillow
-                imagem = Image.open(io.BytesIO(imagem_bytes))
+                    # Converte os bytes recebidos em uma imagem abrindo-os com o Pillow
+                    imagem = Image.open(io.BytesIO(imagem_bytes))
 
-                # Redimensiona a imagem para a largura (x) e altura (y) informadas
-                # O método resize espera uma tupla com (largura, altura)
-                imagem_redimensionada = imagem.resize((var1, var2))
+                    # Redimensiona a imagem para a largura (x) e altura (y) informadas
+                    # O método resize espera uma tupla com (largura, altura)
+                    imagem_redimensionada = imagem.resize((var1, var2))
+                    if imagem_redimensionada.mode in ("RGBA", "P", "LA") and imagem_nome.lower().endswith((".jpg", ".jpeg")):
+                        imagem_redimensionada = imagem_redimensionada.convert("RGB")
 
-                # Salva a nova imagem com o tamanho alterado
-                imagem_redimensionada.save(imagem_nome)
-                resultado = "Imagem redimensionada"
+                    # Salva a nova imagem com o tamanho alterado na pasta imagens
+                    caminho_destino = imagem_nome if os.path.isabs(imagem_nome) else os.path.join(PASTA_IMAGENS, os.path.basename(imagem_nome))
+                    os.makedirs(os.path.dirname(caminho_destino), exist_ok=True)
+                    imagem_redimensionada.save(caminho_destino)
+                    resultado = "Imagem redimensionada"
                 
             case _:
                 resultado = "Invalido"
 
-
-        with open("cache_em_disco_operacoes.txt", "a", encoding="utf-8") as f:
-            expressao_final = f"{var1}{valores}{var2}:{resultado}\n"
-            f.write(expressao_final)
 
         resultado_bytes = str(resultado).encode("utf-8")
         conexao.sendall(resultado_bytes)
